@@ -5,6 +5,7 @@
 (function (global) {
   'use strict';
   const CH = 16;   // チャンクの大きさ（目）
+  const BL = 4;    // まとめて描くチャンクの数（1 辺）
 
   // 先のとがった工具（ドリル・センタードリル）の断面（軸方向 hh・半径 rho の平面）での符号付き距離。
   // 断面 = 先端 (0,0) → 肩 (tipLen, r) → 上 (len, r) → (len, 0) の凸な形。中は辺までの距離の最大、外は辺（線分）までの最短距離
@@ -54,9 +55,43 @@
       this.dirty = new Uint8Array(this.CX * this.CY * this.CZ).fill(1);
       this.ndirty = this.dirty.length;
       this.chunks = new Array(this.dirty.length).fill(null);
+      // 表示のかたまり：しばらく削られていないチャンクは BL×BL×BL 個を 1 つにまとめて描く（描く回数を減らす。形と計算は変わらない）
+      this.BX = Math.ceil(this.CX / BL); this.BY = Math.ceil(this.CY / BL);
+      this.blocks = Array.from({ length: this.BX * this.BY * Math.ceil(this.CZ / BL) }, () => ({ qs: [], mesh: null, t: 0, done: true }));
+      for (let q = 0; q < this.chunks.length; q++) this.blocks[this.blockOf(q)].qs.push(q);
       const T = global.THREE;
       this.group = T ? new T.Group() : null;
       this.mat = T ? new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55 }) : null;
+    }
+    blockOf(q) {
+      const a = q % this.CX, b = Math.floor(q / this.CX) % this.CY, c = Math.floor(q / (this.CX * this.CY));
+      return (Math.floor(c / BL) * this.BY + Math.floor(b / BL)) * this.BX + Math.floor(a / BL);
+    }
+    /** まとめた形を外して、細かいチャンクの表示に戻す（チャンクを作り直したとき） */
+    loosen(q) {
+      const b = this.blocks[this.blockOf(q)];
+      b.t = performance.now(); b.done = false;
+      if (!b.mesh) return;
+      this.group.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh = null;
+      for (const k of b.qs) if (this.chunks[k]) this.chunks[k].visible = true;
+    }
+    /** 0.8 秒変わっていないかたまりを 1 コマに 1 つずつまとめる */
+    gather() {
+      const now = performance.now(), b = this.blocks.find((o) => !o.done && now - o.t > 800 && !o.qs.some((q) => this.dirty[q]));
+      if (!b) return;
+      b.done = true;
+      const ms = b.qs.map((q) => this.chunks[q]).filter(Boolean);
+      if (ms.length < 2) return;
+      const T = global.THREE, g = new T.BufferGeometry(), nv = ms.reduce((n, m) => n + m.geometry.attributes.position.count, 0), ni = ms.reduce((n, m) => n + m.geometry.index.count, 0);
+      for (const a of ['position', 'normal', 'color']) {
+        const arr = new Float32Array(nv * 3); let at = 0;
+        for (const m of ms) { const src = m.geometry.attributes[a].array; arr.set(src, at); at += src.length; }
+        g.setAttribute(a, new T.BufferAttribute(arr, 3));
+      }
+      const idx = new Uint32Array(ni); let at = 0, base = 0;
+      for (const m of ms) { const src = m.geometry.index.array; for (let i = 0; i < src.length; i++) idx[at++] = src[i] + base; base += m.geometry.attributes.position.count; m.visible = false; }
+      g.setIndex(new T.BufferAttribute(idx, 1));
+      b.mesh = new T.Mesh(g, this.mat); b.mesh.castShadow = b.mesh.receiveShadow = true; this.group.add(b.mesh);
     }
     px(i) { return (i - 1) * this.hx; }
     py(j) { return (j - 1) * this.hy; }
@@ -283,6 +318,7 @@
     // ================= 表示（Surface Nets） =================
     /** 変わったチャンクの形を作り直す（budget ms まで）。戻り値 = 残りの数 */
     update(budget = 10) {
+      if (this.group) this.gather();
       if (!this.ndirty || !this.group) return this.ndirty;
       const t0 = performance.now();
       for (let q = 0; q < this.dirty.length && this.ndirty; q++) {
@@ -357,6 +393,7 @@
         }
       }
       let mesh = this.chunks[q];
+      if (mesh || idx.length) this.loosen(q);
       if (!idx.length) { if (mesh) { this.group.remove(mesh); mesh.geometry.dispose(); this.chunks[q] = null; } return; }
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -372,6 +409,7 @@
     dispose() {
       if (!this.group) return;
       for (const m of this.chunks) if (m) m.geometry.dispose();
+      for (const b of this.blocks) if (b.mesh) b.mesh.geometry.dispose();
       if (this.group.parent) this.group.parent.remove(this.group);
     }
   }
