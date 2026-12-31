@@ -36,7 +36,7 @@
   /** パンの上の切りくずが流れる向きと速さ [vx, vy] mm/s */
   function drift(x, y, oy) {
     const ax = Math.abs(x), s = x < 0 ? -1 : 1, ly = y - oy;
-    if (x > 668 && x < 932 && y > 308 && y < 542) return [0, -260];   // ATC の柱の水止めに沿って手前へ回る
+    if (x > 780 && x < 940 && y > 458 && y < 702) return [0, -260];   // ATC の柱の水止めに沿って手前へ回る
     if (y < PAN.yr && ax < YC.W) return Math.abs(ly) < SAD.y && ax < SAD.x ? [0, (ly < 0 ? -1 : 1) * 260] : [s * 260, 0];
     if (y > PAN.yr && ax < PAN.xr) return y < XC.y ? [0, -260] : [s * 260, 0];
     if (ax >= PAN.xo - 12) return [-s * 420, 0];
@@ -120,7 +120,7 @@
     end(y1, [[-xw, zt], [-xw, 200], [-xo, 200], [-xo, zi], [-xi, zi], [-xi, 200], [xi, 200], [xi, zi], [xo, zi], [xo, 200], [xw, 200], [xw, zt]]);
 
     // ATC の柱がパンを貫くところの水止め（柱を囲む立ち上がり）
-    for (const [a, b] of [[[680, 320, 290], [690, 530, 455]], [[910, 320, 290], [920, 530, 455]], [[680, 320, 290], [920, 330, 455]], [[680, 520, 290], [920, 530, 455]]]) boxAt(fix, a, b, sheet, 0x3a4248);
+    for (const [a, b] of [[[792, 470, 290], [802, 690, 470]], [[918, 470, 290], [928, 690, 470]], [[792, 470, 290], [928, 480, 470]], [[792, 680, 290], [928, 690, 470]]]) boxAt(fix, a, b, sheet, 0x3a4248);
     // 左右の溝：コイルコンベヤ（ばねの形のらせん）。切りくずを奥へ送る。クーラントが出ている間は回る
     class Coil extends THREE.Curve {
       constructor(r, L, pitch) { super(); this.r = r; this.L = L; this.n = L / pitch; }
