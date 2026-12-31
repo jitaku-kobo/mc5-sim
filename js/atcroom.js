@@ -6,7 +6,7 @@
   const THREE = global.THREE;
   const T = 5;   // 板の厚み
 
-  /** o: { scene, env, pack, s（箱のある側 +1 右／−1 左）, x（仕切りの位置）, xo（外側の端）, y0, y1（手前・奥）, step:{x,y}（奥でコラムを避ける段）, zi, zo（底の高さ：仕切り側・外側）, top, open:{y,z0,z1}（口。y は半幅） }
+  /** o: { scene, env, pack, s（箱のある側 +1 右／−1 左）, x（仕切りの位置）, xo（外側の端）, y0, y1（手前・奥）, step:{x,y}（奥でコラムを避ける段）, zi, zo（底の高さ：仕切り側・外側）, top, open:{y,z0,z1}（口。y は半幅。lip = 上の水切りの出） }
       x・xo・step.x は中心からの距離（正の数） */
   function create(o) {
     const { s, x, xo, y0, y1, step, zi, zo, top, open: O } = o;
@@ -50,7 +50,7 @@
     const w = 26, xa = x - 12;
     for (const y of [-O.y - w, O.y]) box(shell, [xa, y, O.z0 - w], [x, y + w, O.z1 + w], frame);
     for (const z of [O.z0 - w, O.z1]) box(shell, [xa, -O.y, z], [x, O.y, z + w], frame);
-    box(shell, [x - 34, -O.y - w, O.z1 + w], [x, O.y + w, O.z1 + w + 5], sheet);
+    box(shell, [x - (O.lip || 34), -O.y - w, O.z1 + w], [x, O.y + w, O.z1 + w + 5], sheet);
     for (const y of [-O.y - w / 2, O.y + w / 2]) for (let i = 0; i < 4; i++) cap(shell, [xa - 2, y, O.z0 + 40 + (O.z1 - O.z0 - 80) * i / 3], 'x');
 
     // シャッター（仕切りの奥側を上へ滑る）：横の折り目が入った板、下の端のゴム、左右のレール
@@ -70,7 +70,9 @@
     }
     /** 箱の中か（液と切りくずは入れない） */
     const inside = (px, y, z) => { const ax = px * s; return all.visible && ax > x - 6 && y > y0 - T && y < y1 + T && (y < step.y + T || ax > step.x) && z > zf(ax) - 10; };
-    return { set, inside, get open() { return pos; } };
+    /** 作り直すとき（底の高さを変えるとき）に片付ける */
+    function dispose() { all.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); [sheet, frame, door, rubber, bolt, lineM].forEach((m) => m.dispose()); all.removeFromParent(); }
+    return { set, inside, dispose, get open() { return pos; } };
   }
   global.MCATC = { create };
 })(window);
