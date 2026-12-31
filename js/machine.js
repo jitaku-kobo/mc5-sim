@@ -108,7 +108,7 @@
       body: std(0xe8eaec, { roughness: 0.42, metalness: 0.1, envMap: ENV, envMapIntensity: 0.6 }), dark: std(0x2b3440, { roughness: 0.5, metalness: 0.35 }),
       gray: std(0x6c7782, { roughness: 0.55, metalness: 0.4 }), accent: std(0xe0701a, { roughness: 0.4, metalness: 0.2 }),
       cast: std(0x99a3a5, { roughness: 0.6, metalness: 0.2, envMap: ENV, envMapIntensity: 0.6 }), steel: std(0xc9ced4, { roughness: 0.25, metalness: 0.9, envMap: ENV }),
-      black: std(0x15181c, { roughness: 0.6 }), inner: std(0xa4acb3, { roughness: 0.45, metalness: 0.5, envMap: ENV, envMapIntensity: 0.6 }),
+      black: std(0x15181c, { roughness: 0.6 }),
       glass: new THREE.MeshStandardMaterial({ color: 0xa9cfe6, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.1, depthWrite: false, envMap: ENV, envMapIntensity: 0.7 }),
       light: std(0xffffff, { emissive: 0xfff6dd, emissiveIntensity: 1.4 }),
       chip: new THREE.MeshStandardMaterial({ color: 0xa9b0b8, metalness: 1, roughness: 0.38, envMap: ENV }),
@@ -137,7 +137,6 @@
     const fix = new THREE.Group(); scene.add(fix);
     const yy = (d) => -FRONT + d;     // 正面パネルから奥へ d mm の Y
     const B = (parent, xa, xb, d0, d1, za, zb, m, edge) => boxAt(parent, [xa, yy(d0), za], [xb, yy(d1), zb], m, edge);
-    const x0 = -W2, x1 = W2;
     /** (x, y) の輪郭を上へ押し出す／(y, z) の輪郭を x の向きに押し出す（鋳物・テーブル用。角は少し丸める） */
     const prof = (parent, pts, a, b, m, bev, alongX) => {
       const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((q) => new THREE.Vector2(q[0], q[1]))), { depth: b - a, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2 });
@@ -145,18 +144,10 @@
       const o = mk(g, m); o.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: 0x3a4248, transparent: true, opacity: 0.4 })));
       parent.add(o); return o;
     };
-    // 機内の受け皿（板金）と、切りくずを中央へ落とす斜めの板
-    B(fix, x0 + 45, x1 - 45, 45, DEP - 45, 408, 438, M.inner, 0x59636c);
-    for (const sx of [-1, 1]) { const tr = mk(box(560, DEP - 120, 20), M.inner, [sx * 935, yy(DEP / 2), 590]); tr.rotation.y = sx * 0.5; fix.add(tr); }
-    // --- ベッド・サドル（Y）・トラニオン（A）・円テーブル（C） ---
-    const TT = SPEC.TT, AZ = TT + SPEC.aOfs, TR = SPEC.table.r, CR = SPEC.cradle, BEDZ = 520, SADZ = 700;
+    // --- ベッド・パン・サドル・X/Y の送り・テレスコカバーは js/bed.js。ここではトラニオン（A）・円テーブル（C）と、コラムから上を作る ---
+    const TT = SPEC.TT, AZ = TT + SPEC.aOfs, TR = SPEC.table.r, CR = SPEC.cradle, SADZ = 700;
     const D2R = Math.PI / 180;
-    B(fix, -620, 620, 60, DEP - 60, 90, BEDZ - 60, M.cast); prof(fix, [[-640, yy(50)], [640, yy(50)], [640, yy(DEP - 50)], [-640, yy(DEP - 50)]], BEDZ - 56, BEDZ - 6, M.cast, 6);   // ベッド（鋳物：リブ・レベリングの足）
-    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const d = 140 + i * 330; B(fix, sx * 645 - 27, sx * 645 + 27, d, d + 40, 90, BEDZ - 60, M.cast); }
-    for (const x of [-540, 0, 540]) for (const d of [150, DEP / 2, DEP - 150]) { fix.add(mk(cylZ(62, 24), M.dark, [x, yy(d), 12])); fix.add(mk(cylZ(24, 70), M.steel, [x, yy(d), 58])); }
-    for (const sx of [-1, 1]) B(fix, sx * 330 - 28, sx * 330 + 28, 80, FRONT + THROAT - 10, BEDZ, BEDZ + 10, M.steel);   // Y のガイド
     const saddleG = new THREE.Group(); scene.add(saddleG);
-    B(saddleG, -420, 420, FRONT - 260, FRONT + 200, BEDZ + 10, SADZ, M.gray, 0x3d463f);   // サドル
     // ---- トラニオン（見た目）：塗装は明るいグレー、鋳物は濃いグレー。当たり判定の寸法は SPEC.cradle・support ----
     const paintM = new THREE.MeshStandardMaterial({ color: 0xd3d7db, metalness: 0.15, roughness: 0.5, envMap: ENV, envMapIntensity: 0.5 });
     const castM2 = new THREE.MeshStandardMaterial({ color: 0x59626b, metalness: 0.45, roughness: 0.55, envMap: ENV, envMapIntensity: 0.5 });
@@ -278,29 +269,13 @@
       // 基準の目印（揺りかご側の針）
       aG.add(mk(box(4, 10, 14), TM.mark, [0, -(TR + 6), -SPEC.aOfs - SPEC.table.t + 21]));
     }
-    // ジャバラ（テレスコカバー）：サドルの前後。Y の動きに合わせて伸び縮みする（3 段重ね）
-    const telM = new THREE.MeshStandardMaterial({ color: 0xaab2ba, metalness: 0.8, roughness: 0.35, envMap: ENV, envMapIntensity: 0.7 });
-    const bellows = [[60, FRONT - 260], [FRONT + 200, FRONT + THROAT + 80]].map(([d0, d1], k) => {
-      const segs = [0, 1, 2].map(() => { const o = mk(box(1, 1, 1), telM); o.castShadow = false; scene.add(o); return o; });
-      return { k, d0, d1, segs };
-    });
-    const setBellows = (dd) => {     // dd = サドルの奥行き方向のずれ
-      for (const b of bellows) {
-        const a = b.k === 0 ? b.d0 : b.d0 + dd, e = b.k === 0 ? b.d1 + dd : b.d1, len = Math.max(30, e - a);
-        b.segs.forEach((o, j) => {
-          const w = 860 - j * 26, h = 60 - j * 6, sl = len / 3 + 25, c = a + (len * (j + 0.5)) / 3;
-          o.scale.set(w, sl, h); o.position.set(0, yy(c), BEDZ + 10 + h / 2 + j * 3);
-        });
-      }
-    };
     // --- コラム（X）・主軸頭（Z） ---
     const COL = FRONT + THROAT + 120;   // コラム前面（正面パネルからの奥行き）
-    for (const dd of [COL + 120, COL + 540]) B(fix, -610, 610, dd - 26, dd + 26, BEDZ, BEDZ + 14, M.steel);   // X のガイド（ベッドの奥）
     const colG = new THREE.Group(); scene.add(colG);
     {   // コラム（鋳物。X に動く）：左右の柱で Z のガイドを受け、中央のくぼみにボールねじが通る
-      const y0 = yy(COL), y1 = y0 + 640, ZB = BEDZ + 14;
-      prof(colG, [[-334, y0 + 6], [-150, y0 + 6], [-150, y0 + 130], [150, y0 + 130], [150, y0 + 6], [334, y0 + 6], [334, y0 + 330], [270, y1], [-270, y1], [-334, y0 + 330]], ZB + 50, 2434, M.cast, 6);
-      prof(colG, [[-356, y0 - 10], [356, y0 - 10], [356, y1 + 10], [-356, y1 + 10]], ZB + 4, ZB + 60, M.cast, 4);   // 足元の台
+      const y0 = yy(COL), y1 = y0 + 640;
+      prof(colG, [[-334, y0 + 6], [-150, y0 + 6], [-150, y0 + 130], [150, y0 + 130], [150, y0 + 6], [334, y0 + 6], [334, y0 + 330], [270, y1], [-270, y1], [-334, y0 + 330]], 636, 2434, M.cast, 6);
+      prof(colG, [[-356, y0 - 10], [356, y0 - 10], [356, y1 + 10], [-356, y1 + 10]], 594, 644, M.cast, 4);   // 足元の台
       for (const sx of [-1, 1]) for (const z of [1050, 1500, 1950]) B(colG, Math.min(sx * 336, sx * 352), Math.max(sx * 336, sx * 352), COL + 30, COL + 320, z, z + 34, M.cast);   // 横のリブ
       colG.add(mk(cylZ(20, 1420, 24), M.steel, [0, y0 + 62, 1690]));                                            // Z のボールねじと軸受台
       for (const z of [1010, 2392]) { colG.add(mk(cylZ(48, 60, 28), M.dark, [0, y0 + 62, z])); boxAt(colG, [-100, y0 + 40, z - 30], [100, y0 + 135, z + 30], M.cast, 0x3a4248); }
@@ -308,8 +283,7 @@
       colG.add(mk(cylZ(70, 90), M.dark, [0, y0 + 62, 2501])); colG.add(mk(cylZ(58, 40), M.black, [0, y0 + 62, 2566]));   // Z 軸モータ
     }
     for (const sx of [-1, 1]) B(colG, sx * 210 - 24, sx * 210 + 24, COL - 14, COL, TT + 80, 2420, M.steel);   // Z のガイド
-    fix.add(mk(cylX(70, 140), M.dark, [700, yy(COL + 330), BEDZ + 80])); B(fix, 616, 640, COL + 240, COL + 420, BEDZ, BEDZ + 160, M.cast);   // X 軸モータ（右）と取付け板
-    fix.add(mk(cylY(70, 120), M.dark, [0, yy(DEP - 60), BEDZ - 80]));     // Y 軸モータ（後ろ）
+    const bed = global.MCBED.create({ scene, fix, saddleG, colG, M, env: ENV, mk, boxAt, pack: global.MCCOVER.pack, yEnd: yy(DEP - 60) });
     const head = new THREE.Group(); colG.add(head);
     const ZH = SPEC.ZH;
     {
@@ -415,7 +389,7 @@
       return { AH, NP, disc, pots, arm, ends, content: [], rot: 0, ex: null, face: Math.PI };   // face = 交換するポットの向き（主軸の側＝−X）
     })();
     // --- 外装カバー・操作盤・表示灯・制御盤・コンベヤ・タンク（js/cover.js） ---
-    const cover = global.MCCOVER.create({ scene, M, env: ENV, textPlane, drawPendant, X: W2, Y0: yy(0), Y1: yy(DEP), H, door: DOOR, title: '5-AXIS MACHINING CENTER  U-500', accent: 0xe0701a, style: 'b' });
+    const cover = global.MCCOVER.create({ scene, M, env: ENV, textPlane, drawPendant, X: W2, Y0: yy(0), Y1: yy(DEP), H, door: DOOR, title: '5-AXIS MACHINING CENTER  U-500', accent: 0xe0701a, style: 'b', conv: { in: [-1022, 1022] }, mist: { x: 1000, y: 930 } });
     const screen = cover.screen;
 
     // ================= ワーク・5 軸用バイス（円テーブルと一緒に回る） =================
@@ -675,7 +649,7 @@
               z = h + 1; this.kind[i] = 1; life = Math.min(life, 0.25 + Math.random() * 0.2);
             } else life = 0;
           }
-          if (life <= 0) continue;
+          if (life <= 0 || y < -515 || Math.abs(x) > 1204) continue;   // 機内の壁の外へは出さない
           const kj = j * 3;
           this.p[kj] = x; this.p[kj + 1] = y; this.p[kj + 2] = z;
           this.v[kj] = this.v[k]; this.v[kj + 1] = this.v[k + 1]; this.v[kj + 2] = this.v[k + 2];
@@ -718,10 +692,10 @@
     const chipSet = (parent, max) => CHIP_GEO.map((geo) => { const o = new THREE.InstancedMesh(geo, M.chip, max); o.count = 0; o.frustumCulled = false; o.receiveShadow = true; parent.add(o); return o; });
     const NG = CHIP_GEO.length, MAX_FLY = 300, MAX_SETTLED = 700;
     const flying = [];   // 飛んでいる切りくず（世界座標。位置だけ持ち、描くのは flyM）
-    const flyM = chipSet(scene, MAX_FLY), setM = chipSet(cG, MAX_SETTLED / NG), panM = chipSet(scene, MAX_SETTLED / NG);   // setM = テーブル・ワークの上（一緒に回る）、panM = 機内の床
-    const setN = new Array(NG).fill(0), panN = new Array(NG).fill(0), tmpC = new THREE.Object3D();
+    const flyM = chipSet(scene, MAX_FLY), setM = chipSet(cG, MAX_SETTLED / NG);   // setM = テーブル・ワークの上（一緒に回る）
+    const setN = new Array(NG).fill(0), tmpC = new THREE.Object3D();
     function clearChips() {
-      setN.fill(0); panN.fill(0); [...setM, ...panM].forEach((m) => { m.count = 0; });
+      setN.fill(0); setM.forEach((m) => { m.count = 0; });
       for (const c of flying) c.visible = false;
       flyM.forEach((m) => { m.count = 0; }); redraw = true;
     }
@@ -794,7 +768,7 @@
       const ox = P.x - SPEC.XC, oy = -(P.y - SPEC.YC);
       colG.position.x = ox;
       saddleG.position.set(0, oy, 0);
-      setBellows(oy);   // サドルの奥行き方向のずれ（世界の +Y = 奥）
+      if (bed.set(ox, oy, SPEC.ZH + 120 + P.z, SPEC.ZH + 700 + P.z, cover.mode !== 'none')) shadowOld = true;   // 送りのカバーの伸び縮み。［なし］では外して中を見せる
       head.position.z = P.z;
       aG.rotation.x = -(P.a || 0) * D2R;
       cG.rotation.z = -(P.c || 0) * D2R;
@@ -874,6 +848,11 @@
               (dx / L0) * sp0 + rnd(-40, 40), (dy / L0) * sp0 + rnd(-40, 40), (dzz / L0) * sp0 + rnd(-40, 40), 0.6);
           }
         }
+        for (let k = 0; k < 5; k++) {   // サドルの屋根からの垂れと、パンの洗浄ノズル
+          const s = k % 2 ? 1 : -1;
+          coolFx.emit(rnd(-200, 200), oy + s * 181, 650 - rnd(0, 20), 0, s * rnd(10, 60), 0, 0.4, 1);
+          coolFx.emit(s * 1140, -400 + 300 * Math.floor(Math.random() * 6) + rnd(-6, 6), 600, -s * rnd(250, 420), rnd(-60, 60), -rnd(200, 400), 0.3, 1);
+        }
       }
       // 当たる面：円テーブル・バイス・素材（円テーブルの座標に直して app の hitLocal で判定）、外れたら機内の床
       const _w = new THREE.Vector3();
@@ -882,8 +861,7 @@
         if (st.hitLocal) return st.hitLocal(_w.x, _w.y, _w.z);
         return _w.z <= 0 && _w.z > -SPEC.table.t && Math.hypot(_w.x, _w.y) <= TR;
       };
-      const PAN = 440;
-      coolFx.update(dt, (x, y, z) => (z <= PAN ? PAN : hitW(x, y, z) ? z : null), 0.35);
+      coolFx.update(dt, (x, y, z) => { const f = bed.floorAt(x, y, oy); return z <= f ? f : hitW(x, y, z) ? z : null; }, 0.35);
       // 切りくず：削った量に応じて刃先から飛ばす
       cutAccum += st.removed || 0;
       if (tool && cutAccum > 0) {
@@ -900,23 +878,34 @@
           c.scale.setScalar(sc);
           c.position.set(ox + Math.cos(a) * (rr + 2), Math.sin(a) * (rr + 2), tipZ + 6);
           c.userData.v = [Math.cos(a + 1.2 * (st.spin || 1)) * sp, Math.sin(a + 1.2 * (st.spin || 1)) * sp, 250 + Math.random() * 700];
-          c.userData.age = 0;
+          c.userData.age = 0; c.userData.slide = 0; c.userData.kept = false;
           c.visible = true;
         }
       } else if (!tool) cutAccum = 0;
+      let nSlide = 0;   // パンの上を流れている数。枠（MAX_FLY）を使い切らないよう、増えたら新しく残さない
+      for (const c of flying) if (c.visible && c.userData.kept) nSlide++;
       for (const c of flying) {
         if (!c.visible) continue;
         const v = c.userData.v;
+        if (c.userData.slide) {   // パンの上：斜面を下り、溝を通って背面の口まで流れる
+          const p = c.position, f = bed.drift(p.x, p.y, oy);
+          p.x += f[0] * dt; p.y += f[1] * dt; c.rotation.z += dt * 3; c.userData.slide += dt;
+          const h = bed.floorAt(p.x, p.y, oy) + 5;
+          if (p.y > 1322 || c.userData.slide > 14) c.visible = false;
+          else if (h < p.z - 25) { c.userData.slide = 0; v[0] = f[0]; v[1] = f[1]; v[2] = 0; }   // 段の先から落ちる
+          else p.z = h;
+          continue;
+        }
         v[2] -= 9800 * dt; c.position.x += v[0] * dt; c.position.y += v[1] * dt; c.position.z += v[2] * dt;
         c.rotation.x += dt * 20; c.rotation.y += dt * 13;
         c.userData.age += dt;
-        const onPan = c.position.z <= PAN, onWork = !onPan && c.userData.age > 0.04 && v[2] < 0 && hitW(c.position.x, c.position.y, c.position.z);
+        const pz = bed.floorAt(c.position.x, c.position.y, oy), onPan = c.position.z <= pz, onWork = !onPan && c.userData.age > 0.04 && v[2] < 0 && hitW(c.position.x, c.position.y, c.position.z);
         if (onPan || onWork) {
           c.visible = false;
-          const g = c.userData.k, m = (onWork ? setM : panM)[g], i = (onWork ? setN : panN)[g]++ % (MAX_SETTLED / NG);   // いっぱいになったら古いものから置き換える
+          if (onPan) { if (Math.abs(c.position.x) < 1200 && c.position.y > -512 && c.position.y < 1340 && (c.userData.kept || (nSlide < 200 && Math.random() < 0.4))) { c.visible = c.userData.kept = true; c.userData.slide = 0.001; c.position.z = pz + 5; } continue; }
+          const g = c.userData.k, m = setM[g], i = setN[g]++ % (MAX_SETTLED / NG);   // いっぱいになったら古いものから置き換える
           tmpC.scale.copy(c.scale); tmpC.rotation.set(Math.random() * 0.6, Math.random() * 0.6, Math.random() * 6.28);
-          if (onWork) { _w.copy(c.position); cG.worldToLocal(_w); tmpC.position.copy(_w); tmpC.position.z += 0.8 * c.scale.x; }   // テーブル・ワークの上に残す（一緒に回る）
-          else tmpC.position.set(c.position.x, c.position.y, PAN + 1);
+          _w.copy(c.position); cG.worldToLocal(_w); tmpC.position.copy(_w); tmpC.position.z += 0.8 * c.scale.x;   // テーブル・ワークの上に残す（一緒に回る）
           tmpC.updateMatrix(); m.setMatrixAt(i, tmpC.matrix); m.count = Math.max(m.count, i + 1); m.instanceMatrix.needsUpdate = true;
         }
       }
@@ -933,7 +922,9 @@
       // 影は、物が動いたとき・削れたときだけ描き直す
       const mv = `${P.x},${P.y},${P.z},${P.a},${P.c},${st.door},${u},${A.rot},${toolG.userData.key}`;
       if (mv !== moveKey || st.stockCut) { moveKey = mv; shadowOld = true; }
-      if (shadowOld || st.spin || coolFx.n || coolWas || chipsFly) redraw = true;
+      const flowing = bed.flow(!!(st.cool && st.door < 0.5), dt);
+      if (flowing && st.cool && st.door < 0.5) cover.convey(dt);
+      if (flowing || shadowOld || st.spin || coolFx.n || coolWas || chipsFly) redraw = true;
       coolWas = coolFx.n;
     }
     function fitSun() {   // 影の範囲：外観は機械全体、カバーを外したら機内に絞って細かく
@@ -952,7 +943,7 @@
       redraw = shadowOld = false; idle = 0;
     }
     // 動かない部品・一緒に動く部品を、材料ごとにまとめる
-    global.MCCOVER.pack(fix); global.MCCOVER.pack(colG, [head]); global.MCCOVER.pack(saddleG, [aG]); global.MCCOVER.pack(aG, [cG]); global.MCCOVER.pack(cG, [workG, pathG, ...setM]);
+    global.MCCOVER.pack(fix); global.MCCOVER.pack(colG, [head, ...bed.keepC]); global.MCCOVER.pack(saddleG, [aG, ...bed.keepS]); global.MCCOVER.pack(aG, [cG]); global.MCCOVER.pack(cG, [workG, pathG, ...setM]);
     global.MCCOVER.pack(head, [spinG, ...nozzleMeshes]); global.MCCOVER.pack(atc.arm, atc.ends);
     global.MCCOVER.pack(atc.disc, atc.pots.map((p) => p.tg));
 

@@ -120,13 +120,15 @@
       for (const y of [Ya + 100, Yb - 90]) bx(g, [Math.min(xo + s * 8, xo + s * 34), y - 13, 1330], [Math.max(xo + s * 8, xo + s * 34), y + 13, 1560], dark, false);
       slats(g, 8, (i) => [[Math.min(xo - s * 2, xo + s * 9), Yb - 700, 200 + i * 44], [Math.max(xo - s * 2, xo + s * 9), Yb - 120, 222 + i * 44]]);
     }
-    bx(G.back, [-XI, Y1 - 40, 90], [XI, Y1, H], body); bx(G.back, [-XI, Y1 - 60, 0], [XI, Y1 - 25, 90], black, false);
+    const bk = new THREE.Shape([[-XI, 90], [XI, 90], [XI, H], [-XI, H]].map((q) => new THREE.Vector2(...q)));   // 背面の板。溝の先が出る所は口を空ける
+    for (const x of opt.conv ? opt.conv.in : []) bk.holes.push(new THREE.Path([[x - 93, 180], [x - 93, 330], [x + 93, 330], [x + 93, 180]].map((q) => new THREE.Vector2(...q))));
+    edge(mk(new THREE.ExtrudeGeometry(bk, { depth: 40, bevelEnabled: false }).rotateX(Math.PI / 2), body, [0, Y1, 0], G.back)); bx(G.back, [-XI, Y1 - 60, 0], [XI, Y1 - 25, 90], black, false);
     edge(mk(ext(round(2 * X, Y1 - Y0, R), 26, 4), body, [0, Ym, H], G.roof));
     edge(mk(ext(round(1080, 1000, 60), 170, 14), body, [0, Y1 - 640, H + 28], G.roof));            // Z 軸モータの上のふくらみ
     slats(G.roof, 3, (i) => [[-460 + i * 320, Y1 - 1158, H + 66], [-180 + i * 320, Y1 - 1150, H + 156]]);
     // ミストコレクタ（ファン一体の横置き）：左の蛇腹ダクトで機内から吸い、胴のフィルタを通して、上の排気口から出す。右端がモータ
     {
-      const g = new THREE.Group(), T = H + 30, zc = 232; g.position.set(-X + 640, Y0 + 430, T); G.roof.add(g);
+      const g = new THREE.Group(), T = H + 30, zc = 232; if (opt.mist) { g.position.set(opt.mist.x, opt.mist.y, T); g.rotation.z = Math.PI / 2; } else g.position.set(-X + 640, Y0 + 430, T); G.roof.add(g);   // opt.mist：右奥（タンクの側）に前後向きで置く
       const fr = (r0, r1, x0, x1, m, s = 48) => mk(new THREE.CylinderGeometry(r1, r0, x1 - x0, s).rotateZ(-Math.PI / 2), m, [(x0 + x1) / 2, 0, zc], g);   // 軸が x の円すい台
       const ring = (r, t, x, m) => mk(new THREE.TorusGeometry(r, t, 8, 48).rotateY(Math.PI / 2), m, [x, 0, zc], g);
       // 蛇腹ダクト（天井の口 → 吸い込み口）
@@ -164,7 +166,7 @@
         for (const x of [-136, 120]) { mk(cylZ(19, 26, 20), black, [x, y, 16], g); mk(cylZ(24, 5, 20), steel, [x, y, 2.5], g); mk(cylZ(10, 9, 6), steel, [x, y, 48], g); }
       }
       // ドレン：胴の下にたまった油を機内へ戻す
-      mk(cylZ(17, 40, 20), steel, [-50, 0, zc - 152], g); pipe([[-50, 0, zc - 165], [-50, -6, 50], [-50, -70, 30], [-50, -170, 34], [-50, -196, 0]], 9, accent); mk(cylZ(18, 14, 6), steel, [-50, -196, 7], g);
+      if (!opt.mist) mk(cylZ(17, 40, 20), steel, [-50, 0, zc - 152], g), pipe([[-50, 0, zc - 165], [-50, -6, 50], [-50, -70, 30], [-50, -170, 34], [-50, -196, 0]], 9, accent), mk(cylZ(18, 14, 6), steel, [-50, -196, 7], g);
     }
     bx(G.roof, [-420, Y0 + 260, H - 8], [420, Y0 + 420, H - 2], M.light, false);                     // 庫内灯
 
@@ -187,15 +189,58 @@
     mk(cylZ(44, 16), dark, [px, py, H + 338], stand);
     // 制御盤（背面の左）
     const cx0 = -X + 60, cx1 = -20;
-    bx(stand, [cx0, Y1 + 12, 120], [cx1, Y1 + 400, 2150], body); for (const x of [cx0 + 20, cx1 - 80]) bx(stand, [x, Y1 + 40, 0], [x + 60, Y1 + 370, 120], black, false);
-    for (let i = 0; i < 2; i++) { const w = (cx1 - cx0) / 2, x = cx0 + i * w; bx(stand, [x + 8, Y1 + 400, 140], [x + w - 8, Y1 + 412, 2130], body); bx(stand, [x + w - 60, Y1 + 412, 1080], [x + w - 32, Y1 + 432, 1300], dark, false); slats(stand, 6, (k) => [[x + 80, Y1 + 412, 240 + k * 40], [x + w - 100, Y1 + 418, 260 + k * 40]]); }
-    // チップコンベヤ（背面の右）と切りくずの箱
-    {
-      const cxm = 400, yp = (y, z) => new THREE.Vector2(y, z);
+    const cz = opt.conv ? 520 : 120, cl0 = opt.conv ? 640 : 240;   // 横向きコンベヤがあるときは、その上をまたぐ架台に載せる
+    bx(stand, [cx0, Y1 + 12, cz], [cx1, Y1 + 400, 2150], body);
+    if (opt.conv) {
+      for (const x of [cx0 + 10, cx1 - 60]) for (const y of [Y1 + 14, Y1 + 362]) { bx(stand, [x, y, 0], [x + 50, y + 34, cz - 40], dark); bx(stand, [x - 12, y - 8, 0], [x + 62, y + 42, 10], gray, false); }
+      for (const y of [Y1 + 14, Y1 + 362]) bx(stand, [cx0 + 4, y, cz - 40], [cx1 - 4, y + 34, cz], dark);
+    } else for (const x of [cx0 + 20, cx1 - 80]) bx(stand, [x, Y1 + 40, 0], [x + 60, Y1 + 370, 120], black, false);
+    for (let i = 0; i < 2; i++) { const w = (cx1 - cx0) / 2, x = cx0 + i * w; bx(stand, [x + 8, Y1 + 400, cz + 20], [x + w - 8, Y1 + 412, 2130], body); bx(stand, [x + w - 60, Y1 + 412, 1080], [x + w - 32, Y1 + 432, 1300], dark, false); slats(stand, 6, (k) => [[x + 80, Y1 + 412, cl0 + k * 40], [x + w - 100, Y1 + 418, cl0 + 20 + k * 40]]); }
+    let belt = null;
+    // 横向きのチップコンベヤ（背面）：左右の溝のシュートから受けて右へ送り、機械の右で持ち上げて箱へ落とす。opt.conv.in = シュートの x
+    if (opt.conv) {
+      const ym = Y1 + 200, w = 140, xa = Math.min(...opt.conv.in) - 128, xb = Math.max(X - 171, Math.max(...opt.conv.in) + 107), k = 1.435, zt = 172, U = (g, a, b, m, e) => bx(g, a, b, m, e);
+      const tank = (a, b) => U(stand, a, b, gray);
+      tank([xa - 30, ym - w - 13, 0], [X + 400, ym + w + 13, 34]);                                            // コンベヤが浸かるタンク。右の奥のタンクとつながる
+      for (const s of [-1, 1]) tank([xa - 30, ym + s * (w + 8) - 5, 34], [X + 20, ym + s * (w + 8) + 5, 150]);
+      tank([xa - 30, ym - w - 3, 34], [xa - 20, ym + w + 3, 150]); tank([X + 14, Y1 - 60, 0], [X + 400, ym - w - 13, 300]); U(stand, [X + 8, Y1 - 54, 300], [X + 406, ym - w - 8, 314], dark);
+      U(stand, [xa, ym - w, 40], [xb, ym + w, 46], dark, false); U(stand, [xa, ym - w, 40], [xa + 6, ym + w, zt], gray);   // 水平部：底と側板。上はふた（カバー）で、外すとベルトが見える
+      for (const s of [-1, 1]) { U(stand, [xa, ym + s * (w - 3) - 3, 40], [xb, ym + s * (w - 3) + 3, zt], gray); U(stand, [xa, ym + s * w - 12, zt - 5], [xb, ym + s * w + 12, zt], gray, false); }
+      const x2 = xb + 106, xh = x2 + 575, q = (x, z) => new THREE.Vector2(x, z);                                  // 立ち上がりと頭
+      const sh = new THREE.Shape([q(xb, 40), q(x2, 40), q(xh, 40 + 575 * k), q(xh + 240, 40 + 575 * k), q(xh + 240, 1080), q(xb + (1080 - zt) / k, 1080), q(xb, zt)]);
+      edge(mk(new THREE.ExtrudeGeometry(sh, { depth: 2 * w, bevelEnabled: true, bevelThickness: 5, bevelSize: 5, bevelSegments: 1 }).rotateX(Math.PI / 2), gray, [0, ym + w, 0], stand));
+      for (const t of [0.25, 0.6]) { const x = xb + t * (908 / k), z = zt + t * 908, o = mk(box(300, 2 * w - 60, 8), dark, [x, ym, z], stand); o.rotation.y = -Math.atan(k); o.position.x -= 7; o.position.z += 5; }   // 点検ぶた
+      U(stand, [xh + 40, ym - w + 20, 780], [xh + 220, ym + w - 20, 868], dark); mk(cylY(64, 150), dark, [xh + 150, ym + w + 78, 985], stand); mk(cylY(40, 60), black, [xh + 150, ym + w + 180, 985], stand);   // 落とし口・モータ
+      for (const s of [-1, 1]) { U(stand, [xh - 170, ym + s * (w - 22) - 20, 0], [xh - 130, ym + s * (w - 22) + 20, 610], gray, false); U(stand, [xh - 200, ym + s * (w - 22) - 34, 0], [xh - 100, ym + s * (w - 22) + 34, 12], gray, false); }
+      const a = [xh - 70, ym - 200], b = [xh + 380, ym + 200];                                                   // 切りくずの箱
+      for (const [p, r] of [[[a[0], a[1], 40], [a[0] + 16, b[1], 520]], [[b[0] - 16, a[1], 40], [b[0], b[1], 520]], [[a[0], a[1], 40], [b[0], a[1] + 16, 520]], [[a[0], b[1] - 16, 40], [b[0], b[1], 520]], [[a[0], a[1], 40], [b[0], b[1], 56]]]) U(stand, p, r, accent);
+      for (const x of [a[0] + 50, b[0] - 50]) for (const y of [a[1] + 50, b[1] - 50]) mk(cylX(22, 24, 16), black, [x, y, 22], stand);
+      // ふた：シュートの口の間は平らな板、口の上は箱形のフード
+      const xs = opt.conv.in.slice().sort((m, n) => m - n), hw = 104;
+      const lid = (l, r) => { if (r - l < 30) return; const n = Math.max(1, Math.round((r - l) / 480)), p = (r - l) / n; for (let i = 0; i < n; i++) { U(G.back, [l + p * i + 2, ym - w - 6, zt], [l + p * (i + 1) - 2, ym + w + 6, zt + 7], gray); U(G.back, [l + p * (i + 0.5) - 45, ym + w - 40, zt + 7], [l + p * (i + 0.5) + 45, ym + w - 26, zt + 22], dark, false); } };
+      let from = xa; for (const x of xs) { lid(from, x - hw); from = x + hw; } lid(from, xb);
+      const hood = (pts, x, d) => edge(mk(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: d, bevelEnabled: false }).applyMatrix4(new THREE.Matrix4().set(0, 0, 1, x, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1)), body, [0, 0, 0], G.back));
+      const ye = ym + w + 6, y0h = Y1 - 2;
+      for (const x of xs) {   // 中は空（溝の先と下のベルトがつながる）
+        hood([q(ye - 4, zt), q(ye, zt), q(ye, 225), q(ym - 40, 350), q(y0h, 350), q(y0h, 346), q(ym - 41, 346), q(ye - 4, 222)], x - hw, 2 * hw);
+        for (const xx of [x - hw, x + hw - 4]) hood([q(y0h, zt), q(ye - 4, zt), q(ye - 4, 222), q(ym - 41, 346), q(y0h, 346)], xx, 4);
+      }
+      // ベルト（ヒンジの板とさん）。端まで行ったら頭へ戻して、流れ続けて見せる
+      const L = xb - xa - 12, n = Math.floor(L / 40 / 6) * 6, pt = L / n, inst = (g, m, c) => { const o = new THREE.InstancedMesh(g, m, c); o.frustumCulled = false; o.receiveShadow = true; scene.add(o); return o; };
+      const beltM = mat(0x7d868e, 0.38, 0.85, { envMapIntensity: 0.9 }), sl = inst(box(pt - 5, 2 * w - 22, 5), beltM, n), cl = inst(box(4, 2 * w - 40, 30), beltM, n / 6), pn = inst(cylY(4.5, 2 * w - 14, 8), dark, n), m4 = new THREE.Matrix4();
+      let run = 0;
+      belt = (d) => {
+        run = (run + d) % L;
+        for (let i = 0; i < n; i++) { const x = xa + 8 + (pt * i + run) % L; sl.setMatrixAt(i, m4.makeTranslation(x, ym, 92)); pn.setMatrixAt(i, m4.makeTranslation((x + pt / 2 - xa - 8) % L + xa + 8, ym, 92)); if (i % 6 === 0) cl.setMatrixAt(i / 6, m4.makeTranslation(x, ym, 109)); }
+        for (const o of [sl, cl, pn]) o.instanceMatrix.needsUpdate = true;
+      };
+      belt(0);
+    } else {   // チップコンベヤ（背面の右）と切りくずの箱
+      const cxm = 400, cw = 210, yp = (y, z) => new THREE.Vector2(y, z);
       const sh = new THREE.Shape([yp(Y1 - 60, 120), yp(Y1 + 380, 120), yp(Y1 + 760, 980), yp(Y1 + 1010, 980), yp(Y1 + 1010, 1190), yp(Y1 + 650, 1190), yp(Y1 + 290, 340), yp(Y1 - 60, 340)]);
-      edge(mk(new THREE.ExtrudeGeometry(sh, { depth: 420, bevelEnabled: true, bevelThickness: 6, bevelSize: 6, bevelSegments: 1 }).applyMatrix4(new THREE.Matrix4().set(0, 0, 1, cxm - 210, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1)), gray, [0, 0, 0], stand));
-      bx(stand, [cxm - 170, Y1 + 840, 830], [cxm + 170, Y1 + 980, 980], dark); mk(cylX(62, 150), dark, [cxm + 290, Y1 + 760, 1100], stand);
-      for (const s of [-1, 1]) bx(stand, [cxm + s * 180 - 20, Y1 + 590, 0], [cxm + s * 180 + 20, Y1 + 640, 640], gray, false);
+      edge(mk(new THREE.ExtrudeGeometry(sh, { depth: 2 * cw, bevelEnabled: true, bevelThickness: 6, bevelSize: 6, bevelSegments: 1 }).applyMatrix4(new THREE.Matrix4().set(0, 0, 1, cxm - cw, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1)), gray, [0, 0, 0], stand));
+      bx(stand, [cxm - cw + 40, Y1 + 840, 830], [cxm + cw - 40, Y1 + 980, 980], dark); mk(cylX(62, 150), dark, [cxm + cw + 80, Y1 + 760, 1100], stand);
+      for (const s of [-1, 1]) bx(stand, [cxm + s * (cw - 30) - 20, Y1 + 590, 0], [cxm + s * (cw - 30) + 20, Y1 + 640, 640], gray, false);
       const a = [cxm - 250, Y1 + 690], b = [cxm + 250, Y1 + 1130];
       for (const [p, q] of [[[a[0], a[1], 40], [a[0] + 16, b[1], 520]], [[b[0] - 16, a[1], 40], [b[0], b[1], 520]], [[a[0], a[1], 40], [b[0], a[1] + 16, 520]], [[a[0], b[1] - 16, 40], [b[0], b[1], 520]], [[a[0], a[1], 40], [b[0], b[1], 56]]]) bx(stand, p, q, accent);
       for (const x of [a[0] + 50, b[0] - 50]) for (const y of [a[1] + 50, b[1] - 50]) mk(cylX(22, 24, 16), black, [x, y, 22], stand);
@@ -221,6 +266,8 @@
         for (const k in v) if (G[k].visible !== v[k]) { G[k].visible = v[k]; ch = true; }
         return ch;
       },
+      /** チップコンベヤのベルトを dt 秒ぶん進める */
+      convey(dt) { if (belt) belt(dt * 90); },
       /** d = 0（閉）〜 1（開） */
       door(d) { for (const l of leaves) l.g.position.x = l.x + l.s * stroke * d; },
       lamp(k) {
